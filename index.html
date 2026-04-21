@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WealthyFlow Pro - Strategic Budgeting</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; overflow-x: hidden; }
+        [x-cloak] { display: none !important; }
+        .calc-btn { @apply h-14 md:h-12 rounded-xl font-bold transition-all active:scale-90 text-base md:text-sm flex items-center justify-center; }
+        .custom-scroll::-webkit-scrollbar { width: 4px; }
+        .custom-scroll::-webkit-scrollbar-track { background: #f1f1f1; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900" x-data="moneyApp()">
+
+    <div class="fixed top-5 left-1/2 -translate-x-1/2 z-[100] w-[90%] max-w-xs space-y-2">
+        <template x-for="note in notifications" :key="note.id">
+            <div x-transition class="bg-slate-900 text-white p-4 rounded-2xl shadow-2xl flex items-center gap-3 border border-white/10">
+                <span class="text-xl">📢</span>
+                <p class="text-xs font-bold" x-text="note.msg"></p>
+            </div>
+        </template>
+    </div>
+
+    <button @click="showCalc = !showCalc" class="fixed bottom-6 right-6 z-50 bg-blue-600 text-white p-4 rounded-full shadow-2xl hover:scale-110 transition-all active:scale-95 flex items-center justify-center">
+        <span x-show="!showCalc" class="text-2xl">🧮</span>
+        <span x-show="showCalc" class="text-xl font-bold">✕</span>
+    </button>
+
+    <div x-show="showCalc" x-cloak x-transition 
+         class="fixed bottom-24 right-6 left-6 md:left-auto md:w-80 z-50 bg-white rounded-[2.5rem] shadow-2xl border border-slate-100 p-6">
+        <div class="bg-slate-100 p-4 rounded-2xl mb-4 text-right">
+            <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest truncate" x-text="calcExpression || '&nbsp;'"></p>
+            <p class="text-3xl font-black text-slate-800 truncate" x-text="calcDisplay"></p>
+        </div>
+        <div class="grid grid-cols-4 gap-2">
+            <button @click="calcClear()" class="calc-btn col-span-2 bg-rose-100 text-rose-600">C</button>
+            <button @click="calcOp('/')" class="calc-btn bg-slate-100 text-slate-600">÷</button>
+            <button @click="calcOp('*')" class="calc-btn bg-slate-100 text-slate-600">×</button>
+            <template x-for="n in ['7','8','9']"><button @click="calcNum(n)" class="calc-btn bg-slate-50" x-text="n"></button></template>
+            <button @click="calcOp('-')" class="calc-btn bg-slate-100">-</button>
+            <template x-for="n in ['4','5','6']"><button @click="calcNum(n)" class="calc-btn bg-slate-50" x-text="n"></button></template>
+            <button @click="calcOp('+')" class="calc-btn bg-slate-100">+</button>
+            <template x-for="n in ['1','2','3']"><button @click="calcNum(n)" class="calc-btn bg-slate-50" x-text="n"></button></template>
+            <button @click="calcSolve()" class="calc-btn bg-blue-600 text-white row-span-2">=</button>
+            <button @click="calcNum('0')" class="calc-btn col-span-2 bg-slate-50">0</button>
+            <button @click="calcNum('.')" class="calc-btn bg-slate-50">.</button>
+        </div>
+        <button @click="useCalcResult()" class="w-full mt-4 bg-emerald-500 text-white py-4 rounded-xl font-bold text-sm shadow-lg transition-all active:scale-95">Gunakan Hasil →</button>
+    </div>
+
+    <div class="max-w-6xl mx-auto p-4 sm:p-6 md:p-10">
+        <header class="mb-10 flex flex-col sm:flex-row gap-6 justify-between items-center sm:items-start text-center sm:text-left">
+            <div>
+                <h1 class="text-3xl md:text-4xl font-black text-slate-900 tracking-tighter">WealthyFlow <span class="text-blue-600">Pro</span></h1>
+                <p class="text-slate-500 text-sm md:text-base">Monitor budget & alokasi 50/30/20 secara real-time.</p>
+            </div>
+            <div class="flex gap-3 w-full sm:w-auto overflow-x-auto pb-2 snap-x">
+                <div class="bg-white p-5 rounded-[2rem] shadow-sm border border-slate-100 flex-1 sm:min-w-[180px] snap-center">
+                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Saldo</p>
+                    <p class="text-xl md:text-2xl font-black text-emerald-600" x-text="formatRupiah(totalSaldo)"></p>
+                </div>
+                <div class="bg-slate-900 p-5 rounded-[2rem] shadow-sm flex-1 sm:min-w-[180px] text-white snap-center">
+                    <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Income Bulan Ini</p>
+                    <p class="text-xl md:text-2xl font-black text-blue-400" x-text="formatRupiah(monthlyIncome)"></p>
+                </div>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 md:gap-8">
+            <div class="lg:col-span-4 space-y-6">
+                <section class="bg-white p-6 rounded-[2.5rem] shadow-xl shadow-slate-200/50 border border-slate-100">
+                    <div class="flex bg-slate-100 p-1 rounded-2xl mb-6">
+                        <button @click="transactionType = 'income'" :class="transactionType === 'income' ? 'bg-white shadow-sm text-emerald-600' : 'text-slate-500'" class="flex-1 py-3 rounded-xl font-bold transition-all text-xs uppercase">Masuk</button>
+                        <button @click="transactionType = 'expense'" :class="transactionType === 'expense' ? 'bg-white shadow-sm text-rose-600' : 'text-slate-500'" class="flex-1 py-3 rounded-xl font-bold transition-all text-xs uppercase">Keluar</button>
+                    </div>
+
+                    <div class="space-y-4">
+                        <div>
+                            <label class="text-[10px] font-black text-slate-400 ml-2 uppercase">Nominal</label>
+                            <input type="text" x-model="displayAmount" @input="handleFormat($el)" placeholder="Rp 0" class="w-full px-5 py-4 bg-slate-50 border-none rounded-2xl focus:ring-2 focus:ring-blue-500 outline-none font-black text-2xl">
+                        </div>
+                        <div x-show="transactionType === 'expense'">
+                            <label class="text-[10px] font-black text-slate-400 ml-2 uppercase">Pilih Kategori</label>
+                            <select x-model="newCategory" class="w-full px-5 py-4 bg-slate-50 border-none rounded-2xl outline-none font-bold text-slate-700 appearance-none">
+                                <template x-for="cat in Object.keys(budgets)" :key="cat">
+                                    <option :value="cat" x-text="cat"></option>
+                                </template>
+                            </select>
+                        </div>
+                        <div x-show="transactionType === 'income'">
+                            <label class="text-[10px] font-black text-slate-400 ml-2 uppercase">Sumber</label>
+                            <input type="text" x-model="incomeSource" placeholder="Misal: Gaji Pokok" class="w-full px-5 py-4 bg-slate-50 border-none rounded-2xl focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-slate-700">
+                        </div>
+                        <button @click="addTransaction()" :class="transactionType === 'income' ? 'bg-emerald-600' : 'bg-slate-900'" class="w-full text-white py-5 rounded-2xl font-black transition-all active:scale-95 shadow-lg uppercase text-xs tracking-widest">Simpan Transaksi</button>
+                    </div>
+                </section>
+
+                <section class="bg-white p-7 rounded-[2.5rem] border border-slate-100 shadow-sm relative">
+                    <div class="flex items-center justify-between mb-6">
+                        <h2 class="font-black text-slate-800">Status 50/30/20</h2>
+                        <div class="w-10 h-10 rounded-full flex items-center justify-center text-xl shadow-inner bg-slate-50" :class="getHealthStatus().color" x-text="getHealthStatus().icon"></div>
+                    </div>
+                    <div class="space-y-6">
+                        <template x-for="item in [
+                            {label: 'Needs', target: '50%', val: ruleData.needsValue, pct: ruleData.needsPercent, color: 'bg-blue-500'},
+                            {label: 'Wants', target: '30%', val: ruleData.wantsValue, pct: ruleData.wantsPercent, color: 'bg-amber-500'},
+                            {label: 'Savings', target: '20%', val: ruleData.savingsValue, pct: ruleData.savingsPercent, color: 'bg-emerald-500'}
+                        ]">
+                            <div class="space-y-2">
+                                <div class="flex justify-between items-end">
+                                    <span class="text-[10px] font-black uppercase tracking-widest text-slate-700" x-text="item.label + ' (' + item.target + ')'"></span>
+                                    <span class="text-[10px] font-bold text-slate-400" x-text="formatRupiah(item.val)"></span>
+                                </div>
+                                <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+                                    <div class="h-full transition-all duration-1000" :class="item.color" :style="'width:' + Math.min(item.pct, 100) + '%'"></div>
+                                </div>
+                                <p class="text-[9px] font-bold text-right" :class="item.pct > parseInt(item.target) ? 'text-rose-500' : 'text-slate-400'" x-text="item.pct + '%'"></p>
+                            </div>
+                        </template>
+                    </div>
+                </section>
+            </div>
+
+            <div class="lg:col-span-8 space-y-6">
+                <section class="bg-white p-6 md:p-8 rounded-[2.5rem] border border-slate-100 shadow-sm">
+                    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
+                        <h2 class="text-xl font-black text-slate-800 uppercase tracking-tighter">⚙️ Alokasi Budget</h2>
+                        <button @click="showAddCategory = true" class="w-full md:w-auto text-[10px] font-black bg-blue-50 text-blue-600 px-6 py-3 rounded-xl hover:bg-blue-600 hover:text-white transition-all shadow-sm">TAMBAH KATEGORI</button>
+                    </div>
+
+                    <div x-show="showAddCategory" x-cloak x-transition class="mb-8 p-6 bg-slate-50 rounded-[2rem] border-2 border-dashed border-slate-200">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                            <input type="text" x-model="newCatName" placeholder="Nama Kategori" class="px-4 py-3 bg-white rounded-xl border-none font-bold text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                            <input type="number" x-model.number="newCatLimit" placeholder="Limit (Rp)" class="px-4 py-3 bg-white rounded-xl border-none font-bold text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                            <select x-model="newCatType" class="px-4 py-3 bg-white rounded-xl border-none font-bold text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                                <option value="Needs">Needs</option>
+                                <option value="Wants">Wants</option>
+                            </select>
+                            <div class="flex gap-2">
+                                <button @click="addCategory()" class="flex-1 bg-blue-600 text-white rounded-xl font-bold text-xs uppercase tracking-tighter">Simpan</button>
+                                <button @click="showAddCategory = false" class="px-4 bg-slate-200 text-slate-600 rounded-xl font-bold text-xs text-center">✕</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-8">
+                        <template x-for="(data, cat) in budgets" :key="cat">
+                            <div class="group">
+                                <div class="flex justify-between items-center mb-2">
+                                    <div class="flex flex-col">
+                                        <div class="flex items-center gap-2">
+                                            <button @click="deleteCategory(cat)" class="text-rose-400 hover:text-rose-600 text-xs">✕</button>
+                                            <span class="font-black text-sm text-slate-700 truncate max-w-[120px]" x-text="cat"></span>
+                                        </div>
+                                        <span class="text-[8px] font-black px-1.5 py-0.5 rounded uppercase w-fit" 
+                                              :class="data.type === 'Needs' ? 'bg-blue-50 text-blue-500' : 'bg-amber-50 text-amber-500'" 
+                                              x-text="data.type"></span>
+                                    </div>
+                                    <div class="text-right">
+                                        <input type="number" x-model.number="budgets[cat].limit" @input="saveData()" class="w-24 text-right bg-transparent border-b border-slate-100 focus:border-blue-500 outline-none text-xs font-black text-blue-600">
+                                    </div>
+                                </div>
+                                <div class="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+                                    <div class="h-full transition-all duration-1000" :style="'width:' + Math.min(getPercent(cat), 100) + '%'" :class="getPercent(cat) > 100 ? 'bg-rose-500' : (getPercent(cat) > 80 ? 'bg-amber-500' : 'bg-blue-500')"></div>
+                                </div>
+                                <div class="flex justify-between mt-2 text-[9px] font-bold uppercase tracking-tighter">
+                                    <span class="text-slate-400" x-text="formatRupiah(getSpending(cat)) + ' / ' + getPercent(cat) + '%'"></span>
+                                    <span :class="getPercent(cat) > 100 ? 'text-rose-500' : 'text-slate-500'" x-text="formatRupiah(budgets[cat].limit - getSpending(cat)) + ' sisa'"></span>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </section>
+
+                <section class="bg-white rounded-[2.5rem] border border-slate-100 shadow-sm overflow-hidden">
+                    <div class="p-6 border-b border-slate-50 flex justify-between items-center bg-slate-50/50">
+                        <h2 class="font-black text-slate-800 text-xs uppercase tracking-widest">History Log</h2>
+                        <button @click="clearHistory()" class="text-[10px] font-black text-rose-500 hover:underline uppercase tracking-tighter">Reset Data</button>
+                    </div>
+                    <div class="p-4 space-y-3 max-h-[400px] overflow-y-auto custom-scroll">
+                        <template x-for="t in transactions">
+                            <div class="flex justify-between items-center p-4 bg-white border border-slate-50 rounded-2xl">
+                                <div class="flex items-center gap-3">
+                                    <div :class="t.type === 'income' ? 'bg-emerald-100 text-emerald-600' : 'bg-rose-100 text-rose-600'" class="w-10 h-10 shrink-0 rounded-full flex items-center justify-center font-black text-lg" x-text="t.type === 'income' ? '↓' : '↑'"></div>
+                                    <div class="min-w-0">
+                                        <p class="font-black text-slate-800 text-sm truncate" x-text="t.category"></p>
+                                        <p class="text-[9px] font-bold text-slate-400 uppercase" x-text="t.date"></p>
+                                    </div>
+                                </div>
+                                <p class="font-black text-sm whitespace-nowrap ml-4" :class="t.type === 'income' ? 'text-emerald-600' : 'text-slate-900'" x-text="formatRupiah(t.amount)"></p>
+                            </div>
+                        </template>
+                        <div x-show="transactions.length === 0" class="py-10 text-center text-slate-400 font-bold text-xs">Belum ada transaksi.</div>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </div>
+
+    <div x-show="showConfirmModal" x-cloak class="fixed inset-0 z-[100] flex items-center justify-center p-6">
+        <div @click="showConfirmModal = false" class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"></div>
+        <div x-transition.scale.85 class="relative bg-white w-full max-w-sm p-8 rounded-[2.5rem] shadow-2xl border border-slate-100 text-center">
+            <div class="w-16 h-16 bg-rose-50 text-rose-500 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl">⚠️</div>
+            <h3 class="text-xl font-black text-slate-900 mb-2">Konfirmasi</h3>
+            <p class="text-slate-500 text-sm mb-8" x-text="confirmConfig.title"></p>
+            <div class="flex gap-3">
+                <button @click="showConfirmModal = false" class="flex-1 py-4 rounded-2xl font-bold text-slate-400 bg-slate-50 uppercase text-[10px] tracking-widest">Batal</button>
+                <button @click="executeConfirm()" class="flex-1 py-4 rounded-2xl font-black text-white bg-rose-500 shadow-lg shadow-rose-200 uppercase text-[10px] tracking-widest">Ya, Hapus</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function moneyApp() {
+            return {
+                showCalc: false,
+                showAddCategory: false,
+                showConfirmModal: false,
+                confirmConfig: { title: '', action: null },
+                transactionType: 'expense',
+                newAmount: 0,
+                displayAmount: '',
+                newCategory: '',
+                incomeSource: '',
+                notifications: [],
+                calcDisplay: '0',
+                calcExpression: '',
+                newCatName: '',
+                newCatLimit: 0,
+                newCatType: 'Needs',
+                budgets: {},
+                transactions: [],
+
+                init() {
+                    const savedBudgets = localStorage.getItem('pro_budgets');
+                    if (savedBudgets) {
+                        this.budgets = JSON.parse(savedBudgets);
+                    } else {
+                        this.budgets = {
+                            'Makan 🍜': { limit: 1000000, type: 'Needs' },
+                            'Kost 🏠': { limit: 1500000, type: 'Needs' },
+                            'Jajan ☕': { limit: 500000, type: 'Wants' }
+                        };
+                    }
+                    this.transactions = JSON.parse(localStorage.getItem('pro_history')) || [];
+                    this.newCategory = Object.keys(this.budgets)[0] || '';
+                },
+
+                addCategory() {
+                    if (!this.newCatName || this.newCatLimit <= 0) {
+                        this.pushNote("Isi Nama & Limit!");
+                        return;
+                    }
+                    // Trik agar Alpine mendeteksi perubahan objek secara dalam (deep)
+                    let updatedBudgets = JSON.parse(JSON.stringify(this.budgets));
+                    updatedBudgets[this.newCatName] = { limit: parseInt(this.newCatLimit), type: this.newCatType };
+                    
+                    this.budgets = updatedBudgets;
+                    this.newCategory = this.newCatName;
+                    this.newCatName = ''; 
+                    this.newCatLimit = 0; 
+                    this.showAddCategory = false;
+                    this.saveData();
+                    this.pushNote("Kategori berhasil dibuat!");
+                },
+
+                deleteCategory(cat) {
+                    this.confirmAction(`Hapus kategori "${cat}"?`, () => {
+                        let updatedBudgets = JSON.parse(JSON.stringify(this.budgets));
+                        delete updatedBudgets[cat];
+                        this.budgets = updatedBudgets;
+                        this.newCategory = Object.keys(this.budgets)[0] || '';
+                    });
+                },
+
+                saveData() {
+                    localStorage.setItem('pro_budgets', JSON.stringify(this.budgets));
+                    localStorage.setItem('pro_history', JSON.stringify(this.transactions));
+                },
+
+                addTransaction() {
+                    if (this.newAmount <= 0) return;
+                    this.transactions.unshift({
+                        amount: this.newAmount,
+                        category: this.transactionType === 'income' ? (this.incomeSource || 'Pemasukan') : this.newCategory,
+                        type: this.transactionType,
+                        date: new Date().toLocaleDateString('id-ID', {day:'2-digit', month:'short'})
+                    });
+                    this.newAmount = 0; 
+                    this.displayAmount = ''; 
+                    this.incomeSource = '';
+                    this.saveData();
+                    this.pushNote("Tersimpan!");
+                },
+
+                // Fungsi Pendukung
+                confirmAction(title, callback) {
+                    this.confirmConfig = { title: title, action: callback };
+                    this.showConfirmModal = true;
+                },
+                executeConfirm() {
+                    this.confirmConfig.action();
+                    this.showConfirmModal = false;
+                    this.saveData();
+                    this.pushNote("Dihapus!");
+                },
+                get monthlyIncome() {
+                    return this.transactions.filter(t => t.type === 'income').reduce((a, b) => a + b.amount, 0);
+                },
+                get ruleData() {
+                    const income = this.monthlyIncome || 0;
+                    const expenses = this.transactions.filter(t => t.type === 'expense');
+                    const needs = expenses.filter(t => this.budgets[t.category]?.type === 'Needs').reduce((a, b) => a + b.amount, 0);
+                    const wants = expenses.filter(t => this.budgets[t.category]?.type === 'Wants').reduce((a, b) => a + b.amount, 0);
+                    const savings = income - (needs + wants);
+                    return {
+                        needsValue: needs, wantsValue: wants, savingsValue: Math.max(0, savings),
+                        needsPercent: income > 0 ? Math.round((needs / income) * 100) : 0,
+                        wantsPercent: income > 0 ? Math.round((wants / income) * 100) : 0,
+                        savingsPercent: income > 0 ? Math.round((Math.max(0, savings) / income) * 100) : 0
+                    };
+                },
+                getHealthStatus() {
+                    const d = this.ruleData;
+                    if (this.transactions.length === 0) return { icon: '🌱', color: 'text-blue-500', message: 'Mulai input data.' };
+                    if (d.needsPercent > 50) return { icon: '⚠️', color: 'text-rose-500', message: 'Needs over budget!' };
+                    return { icon: '💎', color: 'text-emerald-500', message: 'Keuangan Aman.' };
+                },
+                formatRupiah(num) { return 'Rp' + new Intl.NumberFormat('id-ID').format(num); },
+                handleFormat(el) {
+                    let val = el.value.replace(/[^0-9]/g, '');
+                    this.newAmount = parseInt(val) || 0;
+                    this.displayAmount = val ? new Intl.NumberFormat('id-ID').format(val) : '';
+                },
+                get totalSaldo() { return this.transactions.reduce((acc, curr) => curr.type === 'income' ? acc + curr.amount : acc - curr.amount, 0); },
+                getSpending(cat) { return this.transactions.filter(t => t.type === 'expense' && t.category === cat).reduce((a, b) => a + b.amount, 0); },
+                getPercent(cat) { return Math.round((this.getSpending(cat) / this.budgets[cat].limit) * 100) || 0; },
+                calcNum(n) { this.calcDisplay === '0' ? this.calcDisplay = n : this.calcDisplay += n; },
+                calcOp(op) { this.calcExpression = this.calcDisplay + ' ' + op + ' '; this.calcDisplay = '0'; },
+                calcClear() { this.calcDisplay = '0'; this.calcExpression = ''; },
+                calcSolve() { try { this.calcDisplay = String(Math.round(eval(this.calcExpression + this.calcDisplay))); this.calcExpression = ''; } catch { this.calcDisplay = 'Error'; } },
+                useCalcResult() { 
+                    let res = parseInt(this.calcDisplay);
+                    if (res > 0) { this.newAmount = res; this.displayAmount = new Intl.NumberFormat('id-ID').format(res); this.showCalc = false; }
+                },
+                clearHistory() {
+                    this.confirmAction('Hapus semua riwayat?', () => { this.transactions = []; });
+                },
+                pushNote(msg) {
+                    const id = Date.now();
+                    this.notifications.push({ id, msg });
+                    setTimeout(() => this.notifications = this.notifications.filter(n => n.id !== id), 2000);
+                }
+            }
+        }
+    </script>
+</body>
+</html>
